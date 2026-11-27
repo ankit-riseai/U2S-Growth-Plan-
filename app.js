@@ -266,9 +266,30 @@ $('#open').innerHTML=`<h4>Open items — confirm before we lock the roadmap</h4>
 drawD(); drawI();
 
 /* ============ NAV + REVEAL ============ */
-const spy=new IntersectionObserver(es=>es.forEach(e=>{
-  if(e.isIntersecting){$$('.navlinks a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}
-}),{rootMargin:'-45% 0px -50% 0px'});
-$$('section[id]').forEach(s=>spy.observe(s));
-const rev=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rev.unobserve(e.target)}}),{threshold:.08});
-$$('section .wrap > *').forEach((el,i)=>{if(i>0){el.classList.add('reveal');rev.observe(el)}});
+/* Content must never depend on an observer to become visible. The reveal is
+   progressive: applied only when it can be undone, and undone unconditionally
+   by a safety timer and on bfcache restore. */
+function showAll(){ $$('.reveal').forEach(el=>el.classList.add('in')); }
+
+try{
+  if (typeof IntersectionObserver !== 'undefined'){
+    const spy=new IntersectionObserver(es=>es.forEach(e=>{
+      if(e.isIntersecting){$$('.navlinks a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}
+    }),{rootMargin:'-45% 0px -50% 0px'});
+    $$('section[id]').forEach(s=>spy.observe(s));
+  }
+}catch(e){ /* nav highlighting is decorative */ }
+
+try{
+  const reduce = typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof IntersectionObserver !== 'undefined' && !reduce){
+    const targets=$$('section .wrap > *').slice(1);
+    const rev=new IntersectionObserver(es=>es.forEach(e=>{
+      if(e.isIntersecting){e.target.classList.add('in');rev.unobserve(e.target);}
+    }),{threshold:.08});
+    targets.forEach(el=>{el.classList.add('reveal');rev.observe(el);});
+    setTimeout(showAll,1500);                        // callbacks stalled for any reason
+    window.addEventListener('pageshow',showAll);      // restored from bfcache
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) showAll(); });
+  }
+}catch(e){ showAll(); }
